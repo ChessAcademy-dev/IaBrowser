@@ -120,3 +120,51 @@ class AegisSearchClient(
                     sourceEngine = obj.optString("engine", "searxng").trim(),
                     category = category
                 )
+            )
+        }
+        return out
+    }
+
+    private fun cleanAndEnforceHttps(raw: String): String? {
+        if (raw.isBlank()) return null
+        return try {
+            val uri = URI(raw.trim())
+            val scheme = when (uri.scheme?.lowercase()) {
+                "https" -> "https"
+                "http" -> "https"
+                else -> return null
+            }
+            val cleanedQuery = uri.rawQuery
+                ?.split("&")
+                ?.filter { part ->
+                    val key = part.substringBefore("=").lowercase()
+                    key.isNotEmpty() && key !in trackingParams && !key.startsWith("utm_")
+                }
+                ?.joinToString("&")
+                ?.ifEmpty { null }
+
+            URI(
+                scheme,
+                uri.rawUserInfo,
+                uri.host,
+                if (uri.port == 80) -1 else uri.port,
+                uri.rawPath,
+                cleanedQuery,
+                uri.rawFragment
+            ).toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun dedupKeyFor(url: String): String {
+        return try {
+            val uri = URI(url)
+            val host = uri.host?.lowercase()?.removePrefix("www.") ?: ""
+            val path = (uri.rawPath ?: "/").trimEnd('/').ifEmpty { "/" }
+            "$host$path"
+        } catch (_: Exception) {
+            url.lowercase()
+        }
+    }
+}
